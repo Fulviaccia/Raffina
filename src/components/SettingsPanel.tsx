@@ -36,6 +36,7 @@ import {
 } from '../utils/format';
 import type { AppSettings } from '../utils/storage';
 import { NumericInput } from './NumericInput';
+import { TradeRouteHelper } from './TradeRouteHelper';
 
 interface SettingsPanelProps {
   settings: AppSettings;
@@ -327,6 +328,8 @@ export function SettingsPanel({
           </div>
         </div>
       </div>
+
+      <TradeRouteHelper resource={resource} />
 
       <div className="my-5 h-px bg-white/[0.06]" />
 

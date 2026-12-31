@@ -59,6 +59,22 @@ export const RECIPES: Record<Tier, Recipe> = {
 export type ResourceKey = 'hides' | 'ore' | 'wood' | 'fiber' | 'stone';
 
 /**
+ * Rotta logistica consigliata per questa risorsa.
+ */
+export interface TradeRoute {
+  /** Città/bioma dove comprare la materia prima. */
+  buyRaw: string;
+  /** Breve nota sul bioma di provenienza. */
+  buyBiome: string;
+  /** Città di raffinazione con il bonus specializzato. */
+  refineCity: string;
+  /** Descrizione del bonus (es. "+40% Bonus"). */
+  refineBonus: string;
+  /** Città consigliate per la vendita. */
+  sellCities: string;
+}
+
+/**
  * Nome del nodo base sulla Destiny Board per questa risorsa.
  * Corrisponde al nodo "Adept <professione>" dal quale si parte.
  */
@@ -84,6 +100,8 @@ export interface ResourceDefinition {
   icon: LucideIcon;
   /** Nomi esatti dei nodi Destiny Board per questa risorsa. */
   destinyBoard: DestinyBoardNodes;
+  /** Rotta logistica consigliata (buy → refine → sell). */
+  tradeRoute: TradeRoute;
 }
 
 export const RESOURCES: ResourceDefinition[] = [
@@ -105,6 +123,13 @@ export const RESOURCES: ResourceDefinition[] = [
         8: 'T8 Elder Spec',
       },
     },
+    tradeRoute: {
+      buyRaw: 'Bridgewatch',
+      buyBiome: 'Steppe',
+      refineCity: 'Martlock',
+      refineBonus: '+40% Bonus',
+      sellCities: 'Thetford / Caerleon',
+    },
   },
   {
     key: 'ore',
@@ -123,6 +148,13 @@ export const RESOURCES: ResourceDefinition[] = [
         7: 'T7 Grandmaster Spec',
         8: 'T8 Elder Spec',
       },
+    },
+    tradeRoute: {
+      buyRaw: 'Fort Sterling',
+      buyBiome: 'Mountains',
+      refineCity: 'Thetford',
+      refineBonus: '+40% Bonus',
+      sellCities: 'Fort Sterling / Bridgewatch',
     },
   },
   {
@@ -143,6 +175,13 @@ export const RESOURCES: ResourceDefinition[] = [
         8: 'T8 Elder Spec',
       },
     },
+    tradeRoute: {
+      buyRaw: 'Lymhurst',
+      buyBiome: 'Forest',
+      refineCity: 'Fort Sterling',
+      refineBonus: '+40% Bonus',
+      sellCities: 'Bridgewatch / Thetford',
+    },
   },
   {
     key: 'fiber',
@@ -162,6 +201,13 @@ export const RESOURCES: ResourceDefinition[] = [
         8: 'T8 Elder Spec',
       },
     },
+    tradeRoute: {
+      buyRaw: 'Thetford',
+      buyBiome: 'Swamp',
+      refineCity: 'Lymhurst',
+      refineBonus: '+40% Bonus',
+      sellCities: 'Lymhurst / Caerleon',
+    },
   },
   {
     key: 'stone',
@@ -180,6 +226,13 @@ export const RESOURCES: ResourceDefinition[] = [
         7: 'T7 Grandmaster Spec',
         8: 'T8 Elder Spec',
       },
+    },
+    tradeRoute: {
+      buyRaw: 'Martlock / Fort Sterling',
+      buyBiome: '',
+      refineCity: 'Bridgewatch',
+      refineBonus: '+40% Bonus',
+      sellCities: 'Lymhurst / Thetford',
     },
   },
 ];
