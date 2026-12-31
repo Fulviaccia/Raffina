@@ -23,7 +23,8 @@ import {
   type TierInput,
 } from './utils/calculations';
 import {
-  clearStoredState,
+  clearMasteriesState,
+  clearSessionState,
   createInitialState,
   getTierInputs,
   loadState,
@@ -122,9 +123,31 @@ export default function App() {
   };
 
   const handleReset = () => {
-    clearStoredState();
-    setState(createInitialState());
+    // Azzera solo prezzi, quantità e impostazioni di sessione.
+    // I livelli di Mastery e Spec rimangono intatti.
+    clearSessionState();
+    setState((previous) => ({
+      ...createInitialState(),
+      settings: {
+        ...createInitialState().settings,
+        masteryLevel: previous.settings.masteryLevel,
+        specLevels: { ...previous.settings.specLevels },
+      },
+    }));
     setResetOpen(false);
+  };
+
+  const handleResetMasteries = () => {
+    if (!window.confirm('Sei sicuro? Verranno azzerati tutti i livelli di Mastery e Spec. Questa operazione non può essere annullata.')) return;
+    clearMasteriesState();
+    setState((previous) => ({
+      ...previous,
+      settings: {
+        ...previous.settings,
+        masteryLevel: 0,
+        specLevels: { ...createInitialState().settings.specLevels },
+      },
+    }));
   };
 
   const taxPercent = bonus.totalSellTaxRate * 100;
@@ -176,7 +199,7 @@ export default function App() {
               className="inline-flex items-center gap-2 rounded-xl border border-rose-400/20 bg-rose-400/[0.06] px-3.5 py-2.5 text-xs font-semibold text-rose-300 transition-colors hover:border-rose-400/40 hover:bg-rose-400/[0.12] hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#07090d]"
             >
               <RotateCcw size={14} strokeWidth={2.3} />
-              Azzera dati
+              Azzera prezzi e inventario
             </button>
           </div>
         </header>
@@ -280,15 +303,15 @@ export default function App() {
                   id="reset-dialog-title"
                   className="text-base font-bold tracking-tight text-white sm:text-lg"
                 >
-                  Azzerare tutti i dati?
+                  Azzerare prezzi e inventario?
                 </h2>
                 <p
                   id="reset-dialog-description"
                   className="mt-2 text-sm leading-relaxed text-slate-400"
                 >
-                  Verranno eliminati prezzi salvati, quantità in inventario,
-                  impostazioni e livelli di Maestria/Spec per tutte le risorse e
-                  gli incantamenti. L'operazione non può essere annullata.
+                  Verranno eliminati tutti i prezzi di mercato e le quantità
+                  gatherate in inventario. I livelli di Mastery e Spec rimarranno
+                  intatti. L'operazione non può essere annullata.
                 </p>
               </div>
               <button
@@ -312,11 +335,20 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => { handleResetMasteries(); setResetOpen(false); }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-orange-400/30 bg-orange-500/10 px-4 py-2.5 text-sm font-semibold text-orange-300 transition-colors hover:bg-orange-500/20 hover:text-orange-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300/60"
+                title="Azzera solo i livelli di Mastery e Spec"
+              >
+                <RotateCcw size={14} />
+                Reset Masterie
+              </button>
+              <button
+                type="button"
                 onClick={handleReset}
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/90 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_12px_30px_-14px_rgba(244,63,94,0.9)] transition-colors hover:bg-rose-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#10151d]"
               >
                 <Trash2 size={15} />
-                Sì, azzera tutto
+                Azzera prezzi e inventario
               </button>
             </div>
           </div>

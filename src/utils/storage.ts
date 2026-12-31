@@ -16,7 +16,12 @@ import {
 } from '../data/recipes';
 import type { RefiningSettings, TierInput, TierInputs } from './calculations';
 
-export const STORAGE_KEY = 'albion-refining-calculator:v1';
+/** Chiave permanente: contiene solo masteryLevel e specLevels. */
+export const MASTERIES_STORAGE_KEY = 'albion_refiner_masteries_v1';
+/** Chiave di sessione: contiene prezzi, quantità gatherate e impostazioni. */
+export const SESSION_STORAGE_KEY = 'albion_refiner_session_v1';
+/** @deprecated Chiave legacy — migrata automaticamente al primo avvio. */
+const LEGACY_STORAGE_KEY = 'albion-refining-calculator:v1';
 
 /** Vista di analisi selezionata dall'utente. */
 export type AnalysisTab = 'inventory' | 'market';
@@ -171,42 +176,110 @@ function sanitizeTierInput(value: unknown): TierInput {
 /*                                 Storage                                    */
 /* -------------------------------------------------------------------------- */
 
+/** Struttura salvata nella chiave permanente delle masterie. */
+interface MasteriesSnapshot {
+  masteryLevel: number;
+  specLevels: SpecLevels;
+}
+
+/** Struttura salvata nella chiave di sessione (prezzi, quantità, impostazioni). */
+interface SessionSnapshot {
+  settings: Omit<AppSettings, 'masteryLevel' | 'specLevels'>;
+  data: unknown;
+}
+
+function parseTierData(parsed: Record<string, unknown>): ResourceDataMap {
+  const data = createEmptyResourceData();
+  if (!isRecord(parsed.data)) return data;
+
+  for (const resource of RESOURCES) {
+    const rawResource = parsed.data[resource.key];
+    if (!isRecord(rawResource)) continue;
+
+    for (const enchantment of ENCHANTMENTS) {
+      const rawTiers = rawResource[String(enchantment)];
+      if (!isRecord(rawTiers)) continue;
+
+      for (const tier of TIERS) {
+        const rawTier = rawTiers[String(tier)];
+        if (rawTier !== undefined) {
+          data[resource.key][enchantment][tier as Tier] = sanitizeTierInput(rawTier);
+        }
+      }
+    }
+  }
+
+  return data;
+}
+
+/** Legge le masterie dalla chiave permanente. Ritorna i default se assente o corrotta. */
+function loadMasteries(): MasteriesSnapshot {
+  try {
+    const raw = window.localStorage.getItem(MASTERIES_STORAGE_KEY);
+    if (!raw) return { masteryLevel: 0, specLevels: { ...DEFAULT_SPEC_LEVELS } };
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return { masteryLevel: 0, specLevels: { ...DEFAULT_SPEC_LEVELS } };
+    return {
+      masteryLevel: readLevel(parsed.masteryLevel, MASTERY_LEVEL_CAP),
+      specLevels: sanitizeSpecLevels(parsed.specLevels),
+    };
+  } catch {
+    return { masteryLevel: 0, specLevels: { ...DEFAULT_SPEC_LEVELS } };
+  }
+}
+
 export function loadState(): AppState {
   const initial = createInitialState();
   if (typeof window === 'undefined') return initial;
 
   try {
-    const serialized = window.localStorage.getItem(STORAGE_KEY);
-    if (!serialized) return initial;
-
-    const parsed: unknown = JSON.parse(serialized);
-    if (!isRecord(parsed)) return initial;
-
-    const settings = sanitizeSettings(parsed.settings);
-    const data = createEmptyResourceData();
-
-    if (isRecord(parsed.data)) {
-      for (const resource of RESOURCES) {
-        const rawResource = parsed.data[resource.key];
-        if (!isRecord(rawResource)) continue;
-
-        for (const enchantment of ENCHANTMENTS) {
-          const rawTiers = rawResource[String(enchantment)];
-          if (!isRecord(rawTiers)) continue;
-
-          for (const tier of TIERS) {
-            const rawTier = rawTiers[String(tier)];
-            if (rawTier !== undefined) {
-              data[resource.key][enchantment][tier as Tier] = sanitizeTierInput(rawTier);
-            }
-          }
+    // Migrazione dalla chiave legacy (primo avvio dopo aggiornamento).
+    const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacy) {
+      const parsed: unknown = JSON.parse(legacy);
+      if (isRecord(parsed)) {
+        // Salva masterie nella chiave permanente se non ancora presenti.
+        if (!window.localStorage.getItem(MASTERIES_STORAGE_KEY)) {
+          const legacySettings = isRecord(parsed.settings) ? parsed.settings : {};
+          const snap: MasteriesSnapshot = {
+            masteryLevel: readLevel(legacySettings.masteryLevel, MASTERY_LEVEL_CAP),
+            specLevels: sanitizeSpecLevels(legacySettings.specLevels),
+          };
+          window.localStorage.setItem(MASTERIES_STORAGE_KEY, JSON.stringify(snap));
         }
+        // Rimuove la chiave legacy.
+        window.localStorage.removeItem(LEGACY_STORAGE_KEY);
       }
     }
 
-    return { settings, data };
+    const masteries = loadMasteries();
+
+    const sessionRaw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!sessionRaw) {
+      return {
+        ...initial,
+        settings: { ...initial.settings, ...masteries },
+      };
+    }
+
+    const parsed: unknown = JSON.parse(sessionRaw);
+    if (!isRecord(parsed)) {
+      return {
+        ...initial,
+        settings: { ...initial.settings, ...masteries },
+      };
+    }
+
+    const sessionSettings = sanitizeSettings({
+      ...(isRecord(parsed.settings) ? parsed.settings : {}),
+      ...masteries,
+    });
+
+    return {
+      settings: sessionSettings,
+      data: parseTierData(parsed),
+    };
   } catch {
-    // Dati corrotti o localStorage non disponibile: si riparte da uno stato sicuro.
     return initial;
   }
 }
@@ -215,18 +288,41 @@ export function saveState(state: AppState): void {
   if (typeof window === 'undefined') return;
 
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // Salva masterie nella chiave permanente.
+    const masteries: MasteriesSnapshot = {
+      masteryLevel: state.settings.masteryLevel,
+      specLevels: state.settings.specLevels,
+    };
+    window.localStorage.setItem(MASTERIES_STORAGE_KEY, JSON.stringify(masteries));
+
+    // Salva il resto (prezzi, quantità, impostazioni) nella chiave di sessione.
+    const { masteryLevel: _m, specLevels: _s, ...sessionSettings } = state.settings;
+    const session: SessionSnapshot = {
+      settings: sessionSettings,
+      data: state.data,
+    };
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
   } catch {
     // Ignora errori di quota o localStorage disabilitato (es. navigazione privata).
   }
 }
 
-export function clearStoredState(): void {
+/** Azzera solo prezzi, quantità e impostazioni di sessione. Le masterie rimangono intatte. */
+export function clearSessionState(): void {
   if (typeof window === 'undefined') return;
-
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(SESSION_STORAGE_KEY);
   } catch {
     // Nulla da fare: lo stato React viene comunque reimpostato.
+  }
+}
+
+/** Azzera anche le masterie (chiave permanente). */
+export function clearMasteriesState(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(MASTERIES_STORAGE_KEY);
+  } catch {
+    // Nulla da fare.
   }
 }

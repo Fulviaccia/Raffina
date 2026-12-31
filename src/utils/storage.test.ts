@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
-  STORAGE_KEY,
+  MASTERIES_STORAGE_KEY,
+  SESSION_STORAGE_KEY,
   createInitialState,
   loadState,
   saveState,
+  clearSessionState,
+  clearMasteriesState,
   type AppState,
 } from './storage';
 
@@ -84,9 +87,9 @@ describe('persistenza e sanitizzazione dello stato', () => {
     });
   });
 
-  it('migra stati salvati precedenti senza i nuovi campi', () => {
+  it('migra stati salvati dalla chiave legacy senza perdere masterie', () => {
     storage.setItem(
-      STORAGE_KEY,
+      'albion-refining-calculator:v1',
       JSON.stringify({
         settings: {
           resource: 'ore',
@@ -96,6 +99,8 @@ describe('persistenza e sanitizzazione dello stato', () => {
           isPremium: false,
           dailyBonusPct: 20,
           stationFeePer100: 1000,
+          masteryLevel: 55,
+          specLevels: { 4: 10, 5: 20, 6: 0, 7: 0, 8: 0 },
         },
         data: {},
       }),
@@ -103,31 +108,52 @@ describe('persistenza e sanitizzazione dello stato', () => {
 
     const loaded = loadState();
 
-    expect(loaded.settings.resource).toBe('ore');
-    expect(loaded.settings.enchantment).toBe(2);
-    expect(loaded.settings.useCityBonus).toBe(false);
-    expect(loaded.settings.useFocus).toBe(true);
-    expect(loaded.settings.isPremium).toBe(false);
-    // Campi mancanti: default sicuri e compatibili.
+    // Le masterie vengono migrate nella chiave permanente e preservate.
+    expect(loaded.settings.masteryLevel).toBe(55);
+    expect(loaded.settings.specLevels[4]).toBe(10);
+    expect(loaded.settings.specLevels[5]).toBe(20);
+    // La chiave legacy deve essere stata rimossa.
+    expect(storage.getItem('albion-refining-calculator:v1')).toBeNull();
+    // La chiave permanente delle masterie deve esistere.
+    expect(storage.getItem(MASTERIES_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('clearSessionState azzera prezzi ma mantiene le masterie', () => {
+    const state: AppState = createInitialState();
+    state.settings.masteryLevel = 75;
+    state.settings.specLevels[6] = 30;
+    state.data.hides[0][5].rawPrice = 100;
+
+    saveState(state);
+    clearSessionState();
+
+    const loaded = loadState();
+    // Masterie intatte.
+    expect(loaded.settings.masteryLevel).toBe(75);
+    expect(loaded.settings.specLevels[6]).toBe(30);
+    // Prezzi azzerati (nessuna sessione → valori default).
+    expect(loaded.data.hides[0][5].rawPrice).toBe(0);
+  });
+
+  it('clearMasteriesState azzera le masterie', () => {
+    const state: AppState = createInitialState();
+    state.settings.masteryLevel = 75;
+    saveState(state);
+    clearMasteriesState();
+
+    const loaded = loadState();
     expect(loaded.settings.masteryLevel).toBe(0);
-    expect(loaded.settings.specLevels).toEqual({ 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 });
-    expect(loaded.settings.buyOrderFee).toBe(true);
-    expect(loaded.settings.sellOrderFee).toBe(true);
-    expect(loaded.settings.targetProfitPercent).toBe(10);
-    expect(loaded.settings.activeTab).toBe('inventory');
   });
 
   it('sanitizza valori non validi dei nuovi campi senza perdere i dati', () => {
     storage.setItem(
-      STORAGE_KEY,
+      SESSION_STORAGE_KEY,
       JSON.stringify({
         settings: {
           buyOrderFee: 'sì',
           sellOrderFee: null,
           targetProfitPercent: -5,
           activeTab: 'sconosciuta',
-          masteryLevel: 150,
-          specLevels: { 4: 150, 5: -10, 6: 12.9 },
         },
         data: {
           hides: {
@@ -141,6 +167,10 @@ describe('persistenza e sanitizzazione dello stato', () => {
           },
         },
       }),
+    );
+    storage.setItem(
+      MASTERIES_STORAGE_KEY,
+      JSON.stringify({ masteryLevel: 150, specLevels: { 4: 150, 5: -10, 6: 12.9 } }),
     );
 
     const loaded = loadState();
@@ -159,7 +189,7 @@ describe('persistenza e sanitizzazione dello stato', () => {
   });
 
   it('riparte dallo stato iniziale con JSON corrotto o assente', () => {
-    storage.setItem(STORAGE_KEY, '{non-json');
+    storage.setItem(SESSION_STORAGE_KEY, '{non-json');
     const corrupted = loadState();
     expect(corrupted.settings).toEqual(DEFAULT_SETTINGS);
     expect(corrupted.data.hides[0][2]).toEqual({
@@ -168,7 +198,7 @@ describe('persistenza e sanitizzazione dello stato', () => {
       rawQuantity: 0,
     });
 
-    storage.removeItem(STORAGE_KEY);
+    storage.removeItem(SESSION_STORAGE_KEY);
     const empty = loadState();
     expect(empty.settings).toEqual(DEFAULT_SETTINGS);
   });
