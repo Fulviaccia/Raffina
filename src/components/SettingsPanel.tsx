@@ -490,7 +490,7 @@ export function SettingsPanel({
                 Maestrie e Specializzazioni
               </span>
               <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">
-                Maestria Lv {settings.masteryLevel}/{MASTERY_LEVEL_CAP} · Spec{' '}
+                {resource.destinyBoard.baseNodeName} Lv {settings.masteryLevel}/{MASTERY_LEVEL_CAP} · Spec{' '}
                 {specTotal}/{SPEC_TIERS.length * SPEC_LEVEL_CAP} · la FCE riduce i
                 costi Focus
               </span>
@@ -516,20 +516,20 @@ export function SettingsPanel({
           >
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
               <LevelField
-                label="Maestria di raffinazione"
-                hint="+30 FCE per livello"
+                label={resource.destinyBoard.baseNodeName}
+                hint="+30 FCE per livello a tutti i tier"
                 value={settings.masteryLevel}
                 onChange={handleMasteryChange}
-                ariaLabel="Livello Maestria di raffinazione"
+                ariaLabel={`Livello ${resource.destinyBoard.baseNodeName}`}
               />
               {SPEC_TIERS.map((tier) => (
                 <LevelField
                   key={tier}
-                  label={`Spec T${tier}`}
-                  hint="+250 proprio · +30 altri"
+                  label={resource.destinyBoard.specNodeNames[tier]}
+                  hint="+250 proprio · +30 altri T4–T8"
                   value={settings.specLevels[tier]}
                   onChange={(value) => handleSpecChange(tier, value)}
-                  ariaLabel={`Livello Spec T${tier}`}
+                  ariaLabel={`Livello ${resource.destinyBoard.specNodeNames[tier]}`}
                 />
               ))}
             </div>
@@ -571,10 +571,10 @@ export function SettingsPanel({
             </div>
 
             <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-              Ogni livello di Maestria di raffinazione concede +30 FCE a tutti i
-              tier. Ogni livello di Spec T4–T8 concede +250 FCE al proprio tier e
-              +30 FCE a ogni altro tier T4–T8. T3 non ha una spec individuale e
-              beneficia solo della Maestria; T2 non ha costo Focus. Costo Focus
+              Il nodo <span className="text-slate-300">{resource.destinyBoard.baseNodeName}</span> concede +30 FCE per
+              livello a tutti i tier (T3–T8). I 5 nodi Spec T4–T8 concedono +250 FCE
+              al proprio tier e +30 FCE a ogni altro tier T4–T8 (il T3 non riceve il
+              bonus reciproco delle Spec). T2 non ha costo Focus. Costo Focus
               effettivo = Focus base × 0,5^(FCE / 10.000).
             </p>
           </div>

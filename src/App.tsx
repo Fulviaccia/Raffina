@@ -27,6 +27,7 @@ import {
   clearSessionState,
   createInitialState,
   getTierInputs,
+  loadMasteriesForResource,
   loadState,
   saveState,
   type AppSettings,
@@ -88,10 +89,20 @@ export default function App() {
   );
 
   const handleSettingsChange = (patch: Partial<AppSettings>) => {
-    setState((previous) => ({
-      ...previous,
-      settings: { ...previous.settings, ...patch },
-    }));
+    setState((previous) => {
+      // Quando l'utente cambia risorsa, carica le masterie salvate per la nuova risorsa.
+      if (patch.resource !== undefined && patch.resource !== previous.settings.resource) {
+        const masteries = loadMasteriesForResource(patch.resource);
+        return {
+          ...previous,
+          settings: { ...previous.settings, ...patch, ...masteries },
+        };
+      }
+      return {
+        ...previous,
+        settings: { ...previous.settings, ...patch },
+      };
+    });
   };
 
   const handleInputChange = (tier: Tier, field: keyof TierInput, value: number) => {
@@ -138,7 +149,8 @@ export default function App() {
   };
 
   const handleResetMasteries = () => {
-    if (!window.confirm('Sei sicuro? Verranno azzerati tutti i livelli di Mastery e Spec. Questa operazione non può essere annullata.')) return;
+    if (!window.confirm('Sei sicuro? Verranno azzerati tutti i livelli di Mastery e Spec per questa risorsa. Questa operazione non può essere annullata.')) return;
+    // Azzera solo la risorsa attiva nella chiave permanente.
     clearMasteriesState();
     setState((previous) => ({
       ...previous,

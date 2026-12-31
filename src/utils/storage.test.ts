@@ -145,11 +145,44 @@ describe('persistenza e sanitizzazione dello stato', () => {
     expect(loaded.settings.masteryLevel).toBe(0);
   });
 
+  it('salva masterie separatamente per risorsa', () => {
+    // Salva masterie per hides.
+    const stateHides: AppState = createInitialState();
+    stateHides.settings.resource = 'hides';
+    stateHides.settings.masteryLevel = 40;
+    stateHides.settings.specLevels[5] = 12;
+    saveState(stateHides);
+
+    // Salva masterie per ore.
+    const stateOre: AppState = createInitialState();
+    stateOre.settings.resource = 'ore';
+    stateOre.settings.masteryLevel = 80;
+    stateOre.settings.specLevels[6] = 55;
+    saveState(stateOre);
+
+    // Ricarica simulando risorsa attiva = hides.
+    const sessionRaw = storage.getItem(SESSION_STORAGE_KEY);
+    const session = JSON.parse(sessionRaw!);
+    session.settings.resource = 'hides';
+    storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    const loadedHides = loadState();
+    expect(loadedHides.settings.masteryLevel).toBe(40);
+    expect(loadedHides.settings.specLevels[5]).toBe(12);
+
+    // Ricarica simulando risorsa attiva = ore.
+    session.settings.resource = 'ore';
+    storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    const loadedOre = loadState();
+    expect(loadedOre.settings.masteryLevel).toBe(80);
+    expect(loadedOre.settings.specLevels[6]).toBe(55);
+  });
+
   it('sanitizza valori non validi dei nuovi campi senza perdere i dati', () => {
     storage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
         settings: {
+          resource: 'hides',
           buyOrderFee: 'sì',
           sellOrderFee: null,
           targetProfitPercent: -5,
@@ -168,9 +201,14 @@ describe('persistenza e sanitizzazione dello stato', () => {
         },
       }),
     );
+    // Formato v2 per-risorsa con valori non validi.
     storage.setItem(
       MASTERIES_STORAGE_KEY,
-      JSON.stringify({ masteryLevel: 150, specLevels: { 4: 150, 5: -10, 6: 12.9 } }),
+      JSON.stringify({
+        byResource: {
+          hides: { masteryLevel: 150, specLevels: { 4: 150, 5: -10, 6: 12.9 } },
+        },
+      }),
     );
 
     const loaded = loadState();

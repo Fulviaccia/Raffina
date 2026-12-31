@@ -58,6 +58,17 @@ export const RECIPES: Record<Tier, Recipe> = {
 
 export type ResourceKey = 'hides' | 'ore' | 'wood' | 'fiber' | 'stone';
 
+/**
+ * Nome del nodo base sulla Destiny Board per questa risorsa.
+ * Corrisponde al nodo "Adept <professione>" dal quale si parte.
+ */
+export interface DestinyBoardNodes {
+  /** Nodo base (livello 0–100): +30 FCE per livello a tutti i tier. */
+  baseNodeName: string;
+  /** Nomi dei 5 nodi Specializzazione T4–T8 (livello 0–100 ciascuno). */
+  specNodeNames: Record<SpecTier, string>;
+}
+
 export interface ResourceDefinition {
   key: ResourceKey;
   /** Nome della famiglia di risorse (es. "Pelli"). */
@@ -71,6 +82,8 @@ export interface ResourceDefinition {
   /** Colore d'accento usato dall'interfaccia. */
   color: string;
   icon: LucideIcon;
+  /** Nomi esatti dei nodi Destiny Board per questa risorsa. */
+  destinyBoard: DestinyBoardNodes;
 }
 
 export const RESOURCES: ResourceDefinition[] = [
@@ -82,6 +95,16 @@ export const RESOURCES: ResourceDefinition[] = [
     city: 'Martlock',
     color: '#fbbf24',
     icon: PawPrint,
+    destinyBoard: {
+      baseNodeName: 'Adept Tanner (Base)',
+      specNodeNames: {
+        4: 'T4 Adept Spec',
+        5: 'T5 Expert Spec',
+        6: 'T6 Master Spec',
+        7: 'T7 Grandmaster Spec',
+        8: 'T8 Elder Spec',
+      },
+    },
   },
   {
     key: 'ore',
@@ -91,6 +114,16 @@ export const RESOURCES: ResourceDefinition[] = [
     city: 'Thetford',
     color: '#38bdf8',
     icon: Pickaxe,
+    destinyBoard: {
+      baseNodeName: 'Adept Smelter (Base)',
+      specNodeNames: {
+        4: 'T4 Adept Spec',
+        5: 'T5 Expert Spec',
+        6: 'T6 Master Spec',
+        7: 'T7 Grandmaster Spec',
+        8: 'T8 Elder Spec',
+      },
+    },
   },
   {
     key: 'wood',
@@ -100,6 +133,16 @@ export const RESOURCES: ResourceDefinition[] = [
     city: 'Fort Sterling',
     color: '#4ade80',
     icon: TreePine,
+    destinyBoard: {
+      baseNodeName: 'Adept Wood Planer (Base)',
+      specNodeNames: {
+        4: 'T4 Adept Spec',
+        5: 'T5 Expert Spec',
+        6: 'T6 Master Spec',
+        7: 'T7 Grandmaster Spec',
+        8: 'T8 Elder Spec',
+      },
+    },
   },
   {
     key: 'fiber',
@@ -109,6 +152,16 @@ export const RESOURCES: ResourceDefinition[] = [
     city: 'Lymhurst',
     color: '#c084fc',
     icon: Flower2,
+    destinyBoard: {
+      baseNodeName: 'Adept Weaver (Base)',
+      specNodeNames: {
+        4: 'T4 Adept Spec',
+        5: 'T5 Expert Spec',
+        6: 'T6 Master Spec',
+        7: 'T7 Grandmaster Spec',
+        8: 'T8 Elder Spec',
+      },
+    },
   },
   {
     key: 'stone',
@@ -118,6 +171,16 @@ export const RESOURCES: ResourceDefinition[] = [
     city: 'Bridgewatch',
     color: '#d6d3d1',
     icon: Mountain,
+    destinyBoard: {
+      baseNodeName: 'Adept Stonemason (Base)',
+      specNodeNames: {
+        4: 'T4 Adept Spec',
+        5: 'T5 Expert Spec',
+        6: 'T6 Master Spec',
+        7: 'T7 Grandmaster Spec',
+        8: 'T8 Elder Spec',
+      },
+    },
   },
 ];
 

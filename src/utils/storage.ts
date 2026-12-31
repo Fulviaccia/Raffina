@@ -176,10 +176,10 @@ function sanitizeTierInput(value: unknown): TierInput {
 /*                                 Storage                                    */
 /* -------------------------------------------------------------------------- */
 
-/** Struttura salvata nella chiave permanente delle masterie. */
+/** Struttura salvata nella chiave permanente delle masterie (per risorsa). */
 interface MasteriesSnapshot {
-  masteryLevel: number;
-  specLevels: SpecLevels;
+  /** Mappa risorsa → { masteryLevel, specLevels }. */
+  byResource: Partial<Record<ResourceKey, { masteryLevel: number; specLevels: SpecLevels }>>;
 }
 
 /** Struttura salvata nella chiave di sessione (prezzi, quantità, impostazioni). */
@@ -212,20 +212,60 @@ function parseTierData(parsed: Record<string, unknown>): ResourceDataMap {
   return data;
 }
 
-/** Legge le masterie dalla chiave permanente. Ritorna i default se assente o corrotta. */
+/** Default per una singola risorsa: masteria 0, tutte le spec a 0. */
+function defaultResourceMasteries(): { masteryLevel: number; specLevels: SpecLevels } {
+  return { masteryLevel: 0, specLevels: { ...DEFAULT_SPEC_LEVELS } };
+}
+
+/**
+ * Legge le masterie dalla chiave permanente.
+ * Ritorna una mappa per-risorsa con default sicuri per le chiavi mancanti.
+ */
 function loadMasteries(): MasteriesSnapshot {
   try {
     const raw = window.localStorage.getItem(MASTERIES_STORAGE_KEY);
-    if (!raw) return { masteryLevel: 0, specLevels: { ...DEFAULT_SPEC_LEVELS } };
+    if (!raw) return { byResource: {} };
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return { masteryLevel: 0, specLevels: { ...DEFAULT_SPEC_LEVELS } };
-    return {
-      masteryLevel: readLevel(parsed.masteryLevel, MASTERY_LEVEL_CAP),
-      specLevels: sanitizeSpecLevels(parsed.specLevels),
-    };
+    if (!isRecord(parsed)) return { byResource: {} };
+
+    // Formato v2: { byResource: { hides: {...}, ... } }
+    if (isRecord(parsed.byResource)) {
+      const byResource: MasteriesSnapshot['byResource'] = {};
+      for (const resource of RESOURCES) {
+        const entry = parsed.byResource[resource.key];
+        if (!isRecord(entry)) continue;
+        byResource[resource.key] = {
+          masteryLevel: readLevel(entry.masteryLevel, MASTERY_LEVEL_CAP),
+          specLevels: sanitizeSpecLevels(entry.specLevels),
+        };
+      }
+      return { byResource };
+    }
+
+    // Formato v1 legacy (masterie globali, non per-risorsa): migra tutti alla stessa risorsa.
+    // Non c'è modo di sapere a quale risorsa appartenevano, le applichiamo a tutte come
+    // punto di partenza conservativo.
+    const globalMasteryLevel = readLevel(parsed.masteryLevel, MASTERY_LEVEL_CAP);
+    const globalSpecLevels = sanitizeSpecLevels(parsed.specLevels);
+    const byResource: MasteriesSnapshot['byResource'] = {};
+    for (const resource of RESOURCES) {
+      byResource[resource.key] = {
+        masteryLevel: globalMasteryLevel,
+        specLevels: { ...globalSpecLevels },
+      };
+    }
+    return { byResource };
   } catch {
-    return { masteryLevel: 0, specLevels: { ...DEFAULT_SPEC_LEVELS } };
+    return { byResource: {} };
   }
+}
+
+/** Masterie della risorsa attiva (con default sicuri se mancanti). */
+function getMasteriesForResource(
+  snapshot: MasteriesSnapshot,
+  resourceKey: ResourceKey,
+): { masteryLevel: number; specLevels: SpecLevels } {
+  return snapshot.byResource[resourceKey] ?? defaultResourceMasteries();
 }
 
 export function loadState(): AppState {
@@ -241,38 +281,57 @@ export function loadState(): AppState {
         // Salva masterie nella chiave permanente se non ancora presenti.
         if (!window.localStorage.getItem(MASTERIES_STORAGE_KEY)) {
           const legacySettings = isRecord(parsed.settings) ? parsed.settings : {};
-          const snap: MasteriesSnapshot = {
-            masteryLevel: readLevel(legacySettings.masteryLevel, MASTERY_LEVEL_CAP),
-            specLevels: sanitizeSpecLevels(legacySettings.specLevels),
-          };
-          window.localStorage.setItem(MASTERIES_STORAGE_KEY, JSON.stringify(snap));
+          const globalMasteryLevel = readLevel(legacySettings.masteryLevel, MASTERY_LEVEL_CAP);
+          const globalSpecLevels = sanitizeSpecLevels(legacySettings.specLevels);
+          const byResource: MasteriesSnapshot['byResource'] = {};
+          for (const resource of RESOURCES) {
+            byResource[resource.key] = {
+              masteryLevel: globalMasteryLevel,
+              specLevels: { ...globalSpecLevels },
+            };
+          }
+          window.localStorage.setItem(
+            MASTERIES_STORAGE_KEY,
+            JSON.stringify({ byResource }),
+          );
         }
         // Rimuove la chiave legacy.
         window.localStorage.removeItem(LEGACY_STORAGE_KEY);
       }
     }
 
-    const masteries = loadMasteries();
+    const masteriesSnapshot = loadMasteries();
 
     const sessionRaw = window.localStorage.getItem(SESSION_STORAGE_KEY);
     if (!sessionRaw) {
+      const activeResource = DEFAULT_SETTINGS.resource;
+      const activeMasteries = getMasteriesForResource(masteriesSnapshot, activeResource);
       return {
         ...initial,
-        settings: { ...initial.settings, ...masteries },
+        settings: { ...initial.settings, ...activeMasteries },
       };
     }
 
     const parsed: unknown = JSON.parse(sessionRaw);
     if (!isRecord(parsed)) {
+      const activeResource = DEFAULT_SETTINGS.resource;
+      const activeMasteries = getMasteriesForResource(masteriesSnapshot, activeResource);
       return {
         ...initial,
-        settings: { ...initial.settings, ...masteries },
+        settings: { ...initial.settings, ...activeMasteries },
       };
     }
 
+    // Determina la risorsa attiva dalla sessione, poi carica le sue masterie.
+    const rawSessionSettings = isRecord(parsed.settings) ? parsed.settings : {};
+    const activeResource = isResourceKey(rawSessionSettings.resource)
+      ? rawSessionSettings.resource
+      : DEFAULT_SETTINGS.resource;
+    const activeMasteries = getMasteriesForResource(masteriesSnapshot, activeResource);
+
     const sessionSettings = sanitizeSettings({
-      ...(isRecord(parsed.settings) ? parsed.settings : {}),
-      ...masteries,
+      ...rawSessionSettings,
+      ...activeMasteries,
     });
 
     return {
@@ -288,12 +347,13 @@ export function saveState(state: AppState): void {
   if (typeof window === 'undefined') return;
 
   try {
-    // Salva masterie nella chiave permanente.
-    const masteries: MasteriesSnapshot = {
+    // Aggiorna le masterie della risorsa attiva nella chiave permanente per-risorsa.
+    const existing = loadMasteries();
+    existing.byResource[state.settings.resource] = {
       masteryLevel: state.settings.masteryLevel,
-      specLevels: state.settings.specLevels,
+      specLevels: { ...state.settings.specLevels },
     };
-    window.localStorage.setItem(MASTERIES_STORAGE_KEY, JSON.stringify(masteries));
+    window.localStorage.setItem(MASTERIES_STORAGE_KEY, JSON.stringify(existing));
 
     // Salva il resto (prezzi, quantità, impostazioni) nella chiave di sessione.
     const { masteryLevel: _m, specLevels: _s, ...sessionSettings } = state.settings;
@@ -325,4 +385,16 @@ export function clearMasteriesState(): void {
   } catch {
     // Nulla da fare.
   }
+}
+
+/**
+ * Legge le masterie salvate per una specifica risorsa.
+ * Usato da App per caricare i livelli quando l'utente cambia risorsa.
+ */
+export function loadMasteriesForResource(
+  resourceKey: ResourceKey,
+): { masteryLevel: number; specLevels: SpecLevels } {
+  if (typeof window === 'undefined') return defaultResourceMasteries();
+  const snapshot = loadMasteries();
+  return getMasteriesForResource(snapshot, resourceKey);
 }
